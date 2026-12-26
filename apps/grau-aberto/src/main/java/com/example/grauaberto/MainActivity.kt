@@ -25,7 +25,7 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 
-/** Modelo "Yet Another PSX Style Low-poly Bike", de Duhgless (CC0). */
+/** Modelos CC0: moto de Duhgless, piloto da Quaternius e cidade da KayKit. */
 class Moto(val nome: String, val cor: Int, val max: Float, val acel: Float, val puxada: Float)
 
 val MOTOS = listOf(
@@ -111,21 +111,7 @@ private fun cubo(): FloatArray {
     return v.toFloatArray()
 }
 
-// esfera de diâmetro 1: esticada, vira braço, perna, tronco e capacete
-private fun esfera(voltas: Int = 14, faixas: Int = 10): FloatArray {
-    val v = ArrayList<Float>()
-    fun add(i: Int, j: Int) {
-        val lon = (2 * PI * i / voltas).toFloat(); val lat = (PI * j / faixas - PI / 2).toFloat()
-        val n = floatArrayOf(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
-        v.addAll(listOf(n[0] / 2, n[1] / 2, n[2] / 2, n[0], n[1], n[2]))
-    }
-    for (i in 0 until voltas) for (j in 0 until faixas) {
-        add(i, j); add(i + 1, j); add(i + 1, j + 1); add(i, j); add(i + 1, j + 1); add(i, j + 1)
-    }
-    return v.toFloatArray()
-}
-
-private class Predio(val x: Float, val z: Float, val l: Float, val h: Float, val cor: Int)
+private class Obstaculo(val x: Float, val z: Float, val mx: Float, val mz: Float)
 
 class Jogo(private val arquivos: AssetManager, private var recorde: Int, private val aoAtualizar: (String, Int) -> Unit) : GLSurfaceView.Renderer {
     @Volatile var acelera = false
@@ -141,17 +127,19 @@ class Jogo(private val arquivos: AssetManager, private var recorde: Int, private
     private var pontos = 0; private var combo = 0f; private var queda = 0f
     private var antes = 0L; private var hudEm = 0L
 
-    // quarteirões de 30 m, com ruas entre eles
-    private val predios = (-4..3).flatMap { i -> (-4..3).map { j ->
-        val n = abs(i * 31 + j * 17)
-        Predio(i * 30f + 15f, j * 30f + 15f, 10f + n % 7, 3f + n % 9,
-            listOf(0xD7A86E, 0xB0BEC5, 0xEF9A9A, 0xA5D6A7, 0xFFE082)[n % 5])
-    } }
+    // um quarteirão a cada 30 m: quatro prédios e, em alguns, um carro parado
+    private val centros = (-4..3).flatMap { i -> (-4..3).map { j -> i to j } }
+    private val carros = listOf("car_sedan", "car_taxi", "car_hatchback")
+    private val obstaculos = centros.flatMap { (i, j) ->
+        val quarteirao = Obstaculo(i * 30f + 15f, j * 30f + 15f, 11.2f, 11.2f)
+        if (abs(i * 7 + j * 3) % 4 == 1) listOf(quarteirao, Obstaculo(i * 30f + 2.9f, j * 30f + 15f, 1.1f, 2.1f))
+        else listOf(quarteirao)
+    }
 
     private var prog = 0; private var uMvp = 0; private var uModelo = 0; private var uCor = 0
     private var aPos = 0; private var aNormal = 0
     private val malhaCubo = cubo(); private val bufCubo = buffer(malhaCubo)
-    private val malhaBola = esfera(); private val bufBola = buffer(malhaBola)
+    private val texturas = HashMap<String, Int>()
     private var aUv = 0; private var uTextura = 0
     private var partes = mapOf<String, Parte>()
     private val vp = FloatArray(16); private val proj = FloatArray(16); private val visao = FloatArray(16)
@@ -161,20 +149,26 @@ class Jogo(private val arquivos: AssetManager, private var recorde: Int, private
         fun shader(tipo: Int, src: String) = GL.glCreateShader(tipo).also { GL.glShaderSource(it, src); GL.glCompileShader(it) }
         prog = GL.glCreateProgram()
         GL.glAttachShader(prog, shader(GL.GL_VERTEX_SHADER,
-            "uniform mat4 mvp,modelo; attribute vec3 pos,normal; attribute vec2 uv; varying float luz; varying vec2 t;" +
+            "uniform mat4 mvp,modelo; attribute vec3 pos,normal; attribute vec2 uv; varying float luz, longe; varying vec2 t;" +
             "void main(){t=uv; vec3 n=normalize(mat3(modelo[0].xyz,modelo[1].xyz,modelo[2].xyz)*normal);" +
-            "luz=0.55+0.45*max(dot(n,normalize(vec3(0.4,0.9,-0.3))),0.0); gl_Position=mvp*vec4(pos,1.0);}"))
+            "luz=0.55+0.45*max(dot(n,normalize(vec3(0.4,0.9,-0.3))),0.0); gl_Position=mvp*vec4(pos,1.0); longe=clamp((gl_Position.w-45.0)/65.0,0.0,1.0);}"))
         GL.glAttachShader(prog, shader(GL.GL_FRAGMENT_SHADER,
             "precision mediump float; uniform vec3 cor; uniform float usa; uniform sampler2D tex;" +
-            "varying float luz; varying vec2 t; void main(){ vec3 c=cor; if(usa>0.5){ vec4 p=texture2D(tex,t);" +
+            "varying float luz, longe; varying vec2 t; void main(){ vec3 c=cor; if(usa>0.5){ vec4 p=texture2D(tex,t);" +
             "if(p.a<0.5) discard; c=mix(p.rgb,p.rgb*cor,smoothstep(0.62,0.78,min(p.r,min(p.g,p.b))));}" +
-            "gl_FragColor=vec4(c*luz,1.0);}"))
+            "gl_FragColor=vec4(mix(c*luz,vec3(0.45,0.75,0.95),longe),1.0);}"))
         GL.glLinkProgram(prog)
         uMvp = GL.glGetUniformLocation(prog, "mvp"); uModelo = GL.glGetUniformLocation(prog, "modelo")
         uCor = GL.glGetUniformLocation(prog, "cor")
         aPos = GL.glGetAttribLocation(prog, "pos"); aNormal = GL.glGetAttribLocation(prog, "normal")
         aUv = GL.glGetAttribLocation(prog, "uv"); uTextura = GL.glGetUniformLocation(prog, "usa")
-        partes = listOf("quadro", "garfo", "roda_frente", "roda_tras").associateWith { carregar(it) }
+        texturas.clear()
+        val lista = HashMap<String, Parte>()
+        for (n in listOf("quadro", "garfo", "roda_frente", "roda_tras")) lista[n] = carregar("moto/$n", "moto/$n.png")
+        for (n in listOf("Skin", "Shirt", "Pants", "Belt", "Face", "Hair")) lista[n] = carregar("piloto/$n", null)
+        for (n in ('A'..'H').map { "building_$it" } + carros + listOf("road_straight", "road_junction", "streetlight", "bush"))
+            lista[n] = carregar("cidade/$n", "cidade/atlas.png")
+        partes = lista
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glClearColor(0.45f, 0.75f, 0.95f, 1f)
     }
@@ -210,7 +204,7 @@ class Jogo(private val arquivos: AssetManager, private var recorde: Int, private
         x += sin(rumo) * v * dt; z += cos(rumo) * v * dt
         roda = (roda + v * dt / 0.3f * 57.3f) % 360f
 
-        val bateu = predios.any { abs(x - it.x) < it.l / 2 + 0.4f && abs(z - it.z) < it.l / 2 + 0.4f } ||
+        val bateu = obstaculos.any { abs(x - it.x) < it.mx && abs(z - it.z) < it.mz } ||
             abs(x) > 130f || abs(z) > 130f
         if (angulo > 108f || bateu) { queda = 2f; v = 0f; combo = 0f }
     }
@@ -223,34 +217,37 @@ class Jogo(private val arquivos: AssetManager, private var recorde: Int, private
     }
 
     private fun peca(base: FloatArray, cor: Int, px: Float, py: Float, pz: Float,
-                     sx: Float, sy: Float, sz: Float, rx: Float = 0f, redonda: Boolean = false) {
+                     sx: Float, sy: Float, sz: Float) {
         val m = base.copyOf()
         Matrix.translateM(m, 0, px, py, pz)
-        if (rx != 0f) Matrix.rotateM(m, 0, rx, 1f, 0f, 0f)
         Matrix.scaleM(m, 0, sx, sy, sz)
         preparar(m, cor)
         GL.glUniform1f(uTextura, 0f)
         GL.glDisableVertexAttribArray(aUv)
-        val buf = if (redonda) bufBola else bufCubo
-        buf.position(0); GL.glVertexAttribPointer(aPos, 3, GL.GL_FLOAT, false, 24, buf)
-        buf.position(3); GL.glVertexAttribPointer(aNormal, 3, GL.GL_FLOAT, false, 24, buf)
-        GL.glDrawArrays(GL.GL_TRIANGLES, 0, (if (redonda) malhaBola else malhaCubo).size / 6)
+        bufCubo.position(0); GL.glVertexAttribPointer(aPos, 3, GL.GL_FLOAT, false, 24, bufCubo)
+        bufCubo.position(3); GL.glVertexAttribPointer(aNormal, 3, GL.GL_FLOAT, false, 24, bufCubo)
+        GL.glDrawArrays(GL.GL_TRIANGLES, 0, malhaCubo.size / 6)
     }
 
     // cada vértice do arquivo: posição (3) + normal (3) + textura (2)
-    private fun carregar(nome: String): Parte {
-        val bytes = arquivos.open("moto/$nome.bin").use { it.readBytes() }
+    private fun carregar(nome: String, imagem: String?): Parte {
+        val bytes = arquivos.open("$nome.bin").use { it.readBytes() }
         val dados = FloatArray(bytes.size / 4)
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(dados)
+        val textura = if (imagem == null) 0 else texturas.getOrPut(imagem) { textura(imagem) }
+        return Parte(buffer(dados), dados.size / 8, textura)
+    }
+
+    private fun textura(arquivo: String): Int {
         val id = IntArray(1)
         GL.glGenTextures(1, id, 0)
         GL.glBindTexture(GL.GL_TEXTURE_2D, id[0])
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
         GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_NEAREST)
-        val imagem = arquivos.open("moto/$nome.png").use { BitmapFactory.decodeStream(it) }
-        GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, imagem, 0)
-        imagem.recycle()
-        return Parte(buffer(dados), dados.size / 8, id[0])
+        val bitmap = arquivos.open(arquivo).use { BitmapFactory.decodeStream(it) }
+        GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, bitmap, 0)
+        bitmap.recycle()
+        return id[0]
     }
 
     private fun modelo(base: FloatArray, nome: String, cor: Int, y: Float = 0f, z: Float = 0f, giroRoda: Float = 0f) {
@@ -259,7 +256,7 @@ class Jogo(private val arquivos: AssetManager, private var recorde: Int, private
         Matrix.translateM(m, 0, 0f, y, z)
         Matrix.rotateM(m, 0, giroRoda, 1f, 0f, 0f)
         preparar(m, cor)
-        GL.glUniform1f(uTextura, 1f)
+        GL.glUniform1f(uTextura, if (parte.textura != 0) 1f else 0f)
         GL.glBindTexture(GL.GL_TEXTURE_2D, parte.textura)
         GL.glEnableVertexAttribArray(aUv)
         parte.buf.position(0); GL.glVertexAttribPointer(aPos, 3, GL.GL_FLOAT, false, 32, parte.buf)
@@ -283,20 +280,46 @@ private fun desenharMoto() {
         modelo(b, "garfo", 0xFFFFFF)
         modelo(b, "roda_frente", 0xFFFFFF, 0.305f, 0.648f, roda)
         modelo(b, "roda_tras", 0xFFFFFF, 0.288f, -0.653f, roda)
-        // piloto
-        fun corpo(cor: Int, px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float, rx: Float = 0f) =
-            peca(b, cor, px, py, pz, sx, sy, sz, rx, redonda = true)
-        for (lado in listOf(-0.13f, 0.13f)) {
-            corpo(0x283593, lado, 0.76f, -0.29f, 0.14f, 0.15f, 0.48f)            // coxa
-            corpo(0x283593, lado, 0.55f, -0.09f, 0.12f, 0.52f, 0.13f, 8f)        // canela
-            corpo(0x212121, lado, 0.33f, -0.07f, 0.12f, 0.10f, 0.23f)            // tênis
-            corpo(0x37474F, lado * 1.4f, 1.18f, -0.28f, 0.11f, 0.11f, 0.32f, 30f) // braço
-            corpo(0xC68642, lado * 1.8f, 1.08f, -0.09f, 0.08f, 0.08f, 0.29f, 18f) // antebraço
+        // piloto já posado; a camisa usa a cor da moto
+        for ((nome, cor) in listOf("Skin" to 0x9C6644, "Shirt" to m.cor, "Pants" to 0x2B4C7E,
+                "Belt" to 0x222222, "Face" to 0xFFFFF7, "Hair" to 0x2A1B10)) modelo(b, nome, cor)
+    }
+
+    private fun objeto(nome: String, px: Float, py: Float, pz: Float, sx: Float, sy: Float, sz: Float, graus: Float = 0f) {
+        val m = FloatArray(16); Matrix.setIdentityM(m, 0)
+        Matrix.translateM(m, 0, px, py, pz)
+        Matrix.rotateM(m, 0, graus, 0f, 1f, 0f)
+        Matrix.scaleM(m, 0, sx, sy, sz)
+        modelo(m, nome, 0xFFFFFF)
+    }
+
+    // desenha só o que está perto e à frente
+    private fun visivel(px: Float, pz: Float): Boolean {
+        val dx = px - x; val dz = pz - z
+        return dx * dx + dz * dz < 100f * 100f && dx * sin(rumo) + dz * cos(rumo) > -25f
+    }
+
+    private fun desenharCidade() {
+        for (i in -4..4) for (j in -4..4) {
+            val px = i * 30f; val pz = j * 30f
+            if (!visivel(px, pz)) continue
+            objeto("road_junction", px, -0.1f, pz, 4f, 1f, 4f)
+            if (j < 4) objeto("road_straight", px, -0.1f, pz + 15f, 4f, 1f, 11f)
+            if (i < 4) objeto("road_straight", px + 15f, -0.1f, pz, 4f, 1f, 11f, 90f)
         }
-        corpo(0x37474F, 0f, 1.03f, -0.38f, 0.37f, 0.58f, 0.25f, 14f)             // tronco
-        corpo(0x283593, 0f, 0.79f, -0.44f, 0.32f, 0.20f, 0.26f)                  // quadril
-        corpo(m.cor, 0f, 1.43f, -0.28f, 0.31f, 0.30f, 0.34f)                     // capacete
-        corpo(0x101010, 0f, 1.43f, -0.15f, 0.26f, 0.12f, 0.12f)                  // viseira
+        for ((i, j) in centros) {
+            val px = i * 30f + 15f; val pz = j * 30f + 15f
+            if (!visivel(px, pz)) continue
+            var k = 0
+            for (dx in listOf(-5.5f, 5.5f)) for (dz in listOf(-5.5f, 5.5f)) {
+                val letra = 'A' + abs(i * 5 + j * 3 + k++) % 8
+                objeto("building_$letra", px + dx, -0.45f, pz + dz, 5.5f, 5.5f, 5.5f, if (dz < 0) 180f else 0f)
+            }
+            objeto("streetlight", px - 10.7f, 0f, pz - 10.7f, 5f, 5f, 5f)
+            objeto("streetlight", px + 10.7f, 0f, pz + 10.7f, 5f, 5f, 5f, 180f)
+            objeto("bush", px - 10.7f, 0f, pz, 4f, 4f, 4f)
+            if (abs(i * 7 + j * 3) % 4 == 1) objeto(carros[abs(i + j) % 3], i * 30f + 2.9f, 0.24f, pz, 4f, 4f, 4f)
+        }
     }
 
     override fun onDrawFrame(g: GL10?) {
@@ -315,18 +338,8 @@ private fun desenharMoto() {
         Matrix.multiplyMM(vp, 0, proj, 0, visao, 0)
 
         val id = FloatArray(16); Matrix.setIdentityM(id, 0)
-        peca(id, 0x689F38, 0f, -0.1f, 0f, 262f, 0.1f, 262f)                    // chão
-        for (i in -4..4) {
-            val p = i * 30f
-            peca(id, 0x555555, p, -0.045f, 0f, 8f, 0.02f, 248f)
-            peca(id, 0x555555, 0f, -0.04f, p, 248f, 0.02f, 8f)
-            for (j in -24..24) if (abs(j * 5f - z) < 60f && abs(p - x) < 40f)
-                peca(id, 0xFFEB3B, p, -0.025f, j * 5f, 0.15f, 0.01f, 2f)
-        }
-        for (p in predios) {
-            peca(id, p.cor, p.x, p.h / 2, p.z, p.l, p.h, p.l)
-            peca(id, 0x8D4B32, p.x, p.h + 0.15f, p.z, p.l + 0.4f, 0.3f, p.l + 0.4f)
-        }
+        peca(id, 0x689F38, 0f, -0.2f, 0f, 262f, 0.1f, 262f)                    // chão
+        desenharCidade()
         desenharMoto()
 
         if (agora - hudEm > 100) {
