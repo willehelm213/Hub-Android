@@ -1,5 +1,6 @@
 package com.example.meuterminal
 
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
@@ -37,16 +39,47 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TerminalApp() {
     var command by remember { mutableStateOf("") }
-    var output by remember { mutableStateOf("Terminal pronto.\nDigite um comando shell (ex: ls, getprop ro.product.model, uname -a) ou use os atalhos abaixo.\n") }
+    var shizukuStatus by remember { mutableStateOf(checkShizukuStatus()) }
+    var output by remember {
+        mutableStateOf(
+            "Terminal pronto.\nStatus Shizuku: $shizukuStatus\n\nDicas de comandos:\n" +
+                "• wm density (ver/mudar DPI)\n" +
+                "• settings put global window_animation_scale 0.5\n" +
+                "• pm list packages (listar apps)\n"
+        )
+    }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        val permissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+            shizukuStatus = if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                "ATIVO (Autorizado)"
+            } else {
+                "Permissão negada"
+            }
+            output += "\n[Shizuku] Status: $shizukuStatus\n"
+        }
+        val binderListener = Shizuku.OnBinderReceivedListener {
+            shizukuStatus = checkShizukuStatus()
+        }
+        Shizuku.addRequestPermissionResultListener(permissionListener)
+        Shizuku.addBinderReceivedListener(binderListener)
+        onDispose {
+            Shizuku.removeRequestPermissionResultListener(permissionListener)
+            Shizuku.removeBinderReceivedListener(binderListener)
+        }
+    }
 
     fun runCommand(cmd: String) {
         if (cmd.isBlank()) return
         scope.launch {
-            output += "\n$ $cmd\n"
-            val result = executeShell(cmd)
-            output += if (result.isBlank()) "[Sem saída]\n" else "$result\n"
+            val useShizuku = Shizuku.pingBinder() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            val prefix = if (useShizuku) "# " else "$ "
+            output += "\n$prefix$cmd\n"
+            val result = if (useShizuku) executeShizuku(cmd) else executeShell(cmd)
+            output += if (result.isBlank()) "[OK - Sem saída]\n" else "$result\n"
             scrollState.animateScrollTo(scrollState.maxValue)
         }
     }
@@ -57,15 +90,34 @@ fun TerminalApp() {
             .background(Color(0xFF0D1117))
             .padding(12.dp)
     ) {
-        Text(
-            text = "Meu Terminal Android",
-            color = Color(0xFF58A6FF),
-            fontSize = 18.sp,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Meu Terminal Android",
+                    color = Color(0xFF58A6FF),
+                    fontSize = 18.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = "Shizuku: $shizukuStatus",
+                    color = if (shizukuStatus.contains("ATIVO")) Color(0xFF3FB950) else Color(0xFFF0883E),
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                Button(onClick = { Shizuku.requestPermission(1001) }) {
+                    Text("Autorizar", fontSize = 12.sp)
+                }
+            }
+        }
 
-        // Área de saída (Console)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -84,23 +136,25 @@ fun TerminalApp() {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Atalhos rápidos
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            QuickButton("Ver DPI") { runCommand("wm density") }
+            QuickButton("Animação 0.5x") {
+                runCommand("settings put global window_animation_scale 0.5 && settings put global transition_animation_scale 0.5 && settings put global animator_duration_scale 0.5")
+            }
+            QuickButton("Animação 1x") {
+                runCommand("settings put global window_animation_scale 1 && settings put global transition_animation_scale 1 && settings put global animator_duration_scale 1")
+            }
             QuickButton("Modelo") { runCommand("getprop ro.product.model") }
-            QuickButton("Android") { runCommand("getprop ro.build.version.release") }
-            QuickButton("Memória") { runCommand("free -m") }
-            QuickButton("Arquivos") { runCommand("ls -la") }
             QuickButton("Limpar") { output = "" }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Campo de entrada
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -136,6 +190,45 @@ fun TerminalApp() {
 fun QuickButton(label: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick) {
         Text(label, fontSize = 12.sp, color = Color(0xFFC9D1D9))
+    }
+}
+
+fun checkShizukuStatus(): String {
+    return try {
+        if (!Shizuku.pingBinder()) {
+            "Não iniciado"
+        } else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+            "ATIVO (Autorizado)"
+        } else {
+            "Aguardando autorização"
+        }
+    } catch (e: Exception) {
+        "Erro: ${e.message}"
+    }
+}
+
+suspend fun executeShizuku(command: String): String = withContext(Dispatchers.IO) {
+    try {
+        val method = Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        )
+        method.isAccessible = true
+        val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+        val stdOut = BufferedReader(InputStreamReader(process.inputStream)).readText()
+        val stdErr = BufferedReader(InputStreamReader(process.errorStream)).readText()
+        process.waitFor()
+        buildString {
+            if (stdOut.isNotBlank()) append(stdOut)
+            if (stdErr.isNotBlank()) {
+                if (isNotEmpty()) append("\n")
+                append("[ERRO] ").append(stdErr)
+            }
+        }.trim()
+    } catch (e: Exception) {
+        "[EXCEÇÃO SHIZUKU] ${e.message}"
     }
 }
 
