@@ -30,7 +30,12 @@ def bloco(m):
     texto = m.get_text(strict=False) or ""
     if "\0" in texto:
         texto = f"(conteúdo binário, {len(m.raw_content or b'')} bytes)"
-    elif len(texto) > 100_000:
+    elif "json" in m.headers.get("content-type", "").lower():
+        try:  # indenta o JSON para facilitar a leitura
+            texto = json.dumps(json.loads(texto), indent=2, ensure_ascii=False)
+        except (ValueError, RecursionError):
+            pass  # JSON inválido: mostra como veio
+    if len(texto) > 100_000:
         texto = texto[:100_000] + "\n... (cortado em 100 mil caracteres)"
     return f"{cabecalhos}\n\n{texto}"
 
