@@ -1,33 +1,59 @@
-# Meu Terminal Android
+Hub de Projetos Android
 
-Aplicativo Android desenvolvido em **Kotlin (Jetpack Compose)** para execução de comandos shell e personalização do sistema via **Shizuku / ADB**, compilado 100% na nuvem através do **GitHub Actions** (sem precisar do Android Studio instalado).
+Repositório central para meus aplicativos Android em **Kotlin (Jetpack Compose)**, compilados 100% na nuvem via **GitHub Actions** (sem necessidade do Android Studio).
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## 📱 Dispositivo de Teste Principal
+
+Informações coletadas diretamente via ADB:
+
+| Propriedade | Valor |
+| :--- | :--- |
+| **Modelo** | Redmi Note 8 Pro |
+| **Android SDK / API** | 29 (Android 10) |
+| **Resolução física** | 1080 x 2340 |
+| **Densidade física (DPI)** | 440 |
+| **Sistema** | MIUI (Xiaomi) |
+
+> **Nota:** Para completar `ro.product.device` (codinome), `ro.miui.ui.version.name`, `ro.build.version.security_patch`, `ro.product.cpu.abi` e memória RAM, consulte o arquivo `info_celular.txt` gerado localmente via ADB.
+
+---
+
+## 📦 Projetos no Repositório
+
+### 1. Meu Terminal Android (`com.example.meuterminal`)
+Aplicativo executor de comandos shell com suporte a **Shizuku** para personalização do sistema sem root.
+* **Versão atual:** `1.0` (`versionCode=1`)
+* **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
+* **Permissões concedidas:**
+  * `moe.shizuku.manager.permission.API_V23` (`granted=true`)
+  * `com.example.meuterminal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`granted=true`)
+
+---
+
+## 🛠️ Stack e Ambiente de Build (GitHub Actions)
 * **Linguagem:** Kotlin 1.9.24
 * **UI:** Jetpack Compose + Material 3
 * **Build:** Gradle 8.7 / AGP 8.5.0 / JDK 17
-* **SDK:** `minSdk 24` | `compileSdk 34` | `targetSdk 34`
 * **Permissões elevadas (sem Root):** Shizuku (`dev.rikka.shizuku:api` & `provider` `13.1.5`)
-* **CI/CD (Compilação na nuvem):** GitHub Actions (`ubuntu-latest`)
+* **Runner:** `ubuntu-latest`
+
+### Como gerar o `.apk` na nuvem
+1. Qualquer alteração enviada para a branch `main` dispara o workflow **Build APK** automaticamente na aba **Actions**.
+2. Quando o ícone ficar verde, abra a execução, role até **Artifacts** e baixe `app-debug`.
+3. Extraia o `.zip`, toque em `app-debug.apk` e instale no celular.
+
+> **Importante (`build.yml`):** não utilize `android-actions/setup-android@v3` no `ubuntu-latest`, pois o Android SDK já vem pré-instalado. Use apenas `actions/setup-java@v5` (JDK 17), `gradle wrapper --gradle-version 8.7` e `./gradlew assembleDebug`.
 
 ---
 
-## 📁 Estrutura do Projeto
+## 🔌 Como iniciar o Shizuku via PC (Android 10 / MIUI)
+Como o Android 10 não possui Depuração sem fio nativa, o Shizuku precisa ser iniciado via cabo USB **uma vez a cada reinicialização** do aparelho:
 
-```text
-MeuTerminalAndroid/
-├── .github/
-│   └── workflows/
-│       └── build.yml           # Automação para compilar e gerar o APK no GitHub
-├── app/
-│   ├── build.gradle.kts        # Dependências do módulo app (Compose, Shizuku)
-│   └── src/
-│       └── main/
-│           ├── AndroidManifest.xml
-│           └── java/com/example/meuterminal/
-│               └── MainActivity.kt   # Interface e lógica do terminal
-├── build.gradle.kts            # Plugins raiz (Android e Kotlin)
-├── gradle.properties           # Configurações de memória e AndroidX
-└── settings.gradle.kts         # Repositórios e nome do projeto
+1. No celular, ative **Opções do desenvolvedor** (7 toques em *Versão do MIUI*).
+2. Ative **Depuração USB** e **Depuração USB (Configurações de segurança)**.
+3. Conecte no PC e mude o modo USB para **Transferência de arquivos (MTP)**.
+4. No CMD (dentro de `platform-tools`), rode:
+   ```cmd
+   adb devices
