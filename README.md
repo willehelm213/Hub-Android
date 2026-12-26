@@ -27,6 +27,8 @@ Informações coletadas diretamente via ADB:
 
 Pasta do Meu Terminal: `apps/meu-terminal`
 
+Jogo **Grau Aberto** (moto 2D em mapa aberto, `com.example.grauaberto`): `apps/grau-aberto`
+
 ### 1. Meu Terminal Android (`com.example.meuterminal`)
 Aplicativo executor de comandos shell com suporte a **Shizuku** para personalização do sistema sem root.
 * **Versão atual:** `1.0` (`versionCode=1`)
