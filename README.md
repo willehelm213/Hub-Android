@@ -82,3 +82,14 @@ Cada app fica em `apps/nome-do-app/`, com `build.gradle.kts`, `src/main/` e um `
 3. Rode o workflow, desinstale o app antigo uma única vez e instale o novo APK.
 
 Guarde uma cópia da chave e nunca a envie ao repositório.
+
+---
+
+## 🖥️ Monitor do celular (PC)
+Painel web local que mostra eventos do `adb logcat`. Requer Python 3 e Depuração USB.
+
+```cmd
+python tools\monitor-celular\monitor_web.py
+```
+
+Abra `http://localhost:8080`. Se o `adb` não estiver no PATH, entre na pasta `platform-tools` e rode o script pelo caminho completo.
