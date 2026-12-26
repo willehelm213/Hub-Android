@@ -18,12 +18,14 @@ Informações coletadas diretamente via ADB:
 | **Patch de segurança** | `2021-02-01` |
 | **Resolução física** | `1080x2340` |
 | **Densidade física (DPI)** | `440` |
-| **Memória RAM (total / usada / livre)** | `5498 MB` / `5291 MB` / `207 MB` *(buffers: 81 MB)* |
-| **Swap (total / usada / livre)** | `3023 MB` / `1198 MB` / `1824 MB` |
+| **Memória RAM** | `5498 MB` |
+| **Swap** | `3023 MB` |
 
 ---
 
 ## 📦 Projetos no Repositório
+
+Pasta do Meu Terminal: `apps/meu-terminal`
 
 ### 1. Meu Terminal Android (`com.example.meuterminal`)
 Aplicativo executor de comandos shell com suporte a **Shizuku** para personalização do sistema sem root.
@@ -31,12 +33,11 @@ Aplicativo executor de comandos shell com suporte a **Shizuku** para personaliza
 * **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
 * **Permissões concedidas:**
   * `moe.shizuku.manager.permission.API_V23` (`granted=true`)
-  * `com.example.meuterminal.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`granted=true`)
 
 ---
 
 ## 🛠️ Stack e Ambiente de Build (GitHub Actions)
-* **Linguagem:** Kotlin 1.9.24
+* **Linguagem:** Kotlin 1.9.24 (Compose Compiler 1.5.14)
 * **UI:** Jetpack Compose + Material 3
 * **Build:** Gradle 8.7 / AGP 8.5.0 / JDK 17
 * **Permissões elevadas (sem Root):** Shizuku (`dev.rikka.shizuku:api` & `provider` `13.1.5`)
@@ -44,8 +45,8 @@ Aplicativo executor de comandos shell com suporte a **Shizuku** para personaliza
 
 ### Como gerar o `.apk` na nuvem
 1. Qualquer alteração enviada para a branch `main` dispara o workflow **Build APK** automaticamente na aba **Actions**.
-2. Quando o ícone ficar verde, abra a execução, role até **Artifacts** e baixe `app-debug`.
-3. Extraia o `.zip`, toque em `app-debug.apk` e instale no celular.
+2. Quando o ícone ficar verde, abra a execução, role até **Artifacts** e baixe `apks`.
+3. Extraia o `.zip`, toque no APK do app (ex.: `meu-terminal-debug.apk`) e instale no celular.
 
 > **Importante (`build.yml`):** não utilize `android-actions/setup-android@v3` no `ubuntu-latest`, pois o Android SDK já vem pré-instalado. Use apenas `actions/setup-java@v5` (JDK 17), `gradle wrapper --gradle-version 8.7` e `./gradlew assembleDebug`.
 
@@ -60,3 +61,22 @@ Como o Android 10 não possui Depuração sem fio nativa, o Shizuku precisa ser 
 4. No CMD (dentro de `platform-tools`), rode:
    ```cmd
    adb devices
+   ```
+5. Aceite o aviso de depuração no celular.
+6. No app Shizuku, toque em **Ver comando**, copie e execute no CMD.
+
+---
+
+## 🗂️ Como adicionar um app
+Cada app fica em `apps/nome-do-app/`, com `build.gradle.kts`, `src/main/` e um `applicationId` exclusivo. O Gradle detecta a pasta sozinho. Um erro em um app falha o build de todos.
+
+## 🔑 Assinatura fixa (configurar uma vez)
+1. No PowerShell, fora da pasta do repositório (troque `SUA_SENHA`):
+   ```powershell
+   keytool -genkeypair -keystore debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass SUA_SENHA -keypass SUA_SENHA -dname "CN=Hub Android"
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.keystore")) | Set-Clipboard
+   ```
+2. Em **Settings > Secrets and variables > Actions**, crie `DEBUG_KEYSTORE_BASE64` (texto copiado) e `DEBUG_KEYSTORE_PASSWORD`.
+3. Rode o workflow, desinstale o app antigo uma única vez e instale o novo APK.
+
+Guarde uma cópia da chave e nunca a envie ao repositório.
