@@ -160,3 +160,18 @@ settings put global transition_animation_scale 0.5
 settings put global animator_duration_scale 0.5
 pm list packages              # Listar pacotes instalados
 ```
+
+---
+
+## 🌐 Captura de rede (mitmproxy via USB)
+Instale uma vez: `winget install -e --id mitmproxy.mitmproxy`
+
+Com o monitor aberto em um terminal, rode em outro:
+```powershell
+python tools\monitor-celular\iniciar_rede.py
+```
+Encerre com **Ctrl+C**, que remove o proxy do celular. Se o celular ficar sem internet, conecte o cabo e rode o mesmo comando com `--parar`.
+
+* Para ler HTTPS no navegador, abra `http://mitm.it` no celular durante a captura, instale o certificado e remova-o quando terminar.
+* Apps que não confiam em certificados do usuário (padrão no Android 7+) podem parar de conectar durante a captura. Deles aparece apenas o domínio.
+* Apps que ignoram o proxy do sistema não aparecem.

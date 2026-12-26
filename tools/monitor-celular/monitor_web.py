@@ -77,7 +77,7 @@ HTML_PAGE = """<!DOCTYPE html>
     const f = document.getElementById('filter').value.toLowerCase();
     box.innerHTML = data[tab]
       .filter(i => (i.tag + ' ' + i.msg).toLowerCase().includes(f))
-      .map(i => `<div class="row"><span class="time">[${i.time}]</span><span class="${i.kind}">${i.tag}</span><span>${escapeHtml(i.msg)}</span></div>`)
+      .map(i => `<div class="row"><span class="time">[${i.time}]</span><span class="${i.kind}">${escapeHtml(i.tag)}</span><span>${escapeHtml(i.msg)}</span></div>`)
       .join('') || 'Aguardando eventos do celular...';
     if (document.getElementById('autoscroll').checked) box.scrollTop = box.scrollHeight;
   }
@@ -187,10 +187,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.responder(404)
 
     def do_POST(self):
-        if not self.host_local() or not self.path.startswith("/api/clear"):
+        if not self.host_local():
             return self.responder(403)
-        with lock:
-            logs["apps" if "tab=apps" in self.path else "acoes"].clear()
+        if self.path.startswith("/api/clear"):
+            with lock:
+                logs["apps" if "tab=apps" in self.path else "acoes"].clear()
+            return self.responder(200)
+        # exigir JSON impede que páginas abertas no navegador injetem eventos
+        if self.path != "/api/net" or self.headers.get("Content-Type") != "application/json":
+            return self.responder(403)
+        try:
+            item = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            kind = "link" if item.get("kind") == "link" else "net"
+            add_log("apps", str(item["tag"]), str(item["msg"]), kind)
+        except (ValueError, KeyError, AttributeError):
+            return self.responder(400)
         self.responder(200)
 
     def log_message(self, *args):
