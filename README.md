@@ -1,4 +1,4 @@
-Hub de Projetos Android
+# Hub-Android (Hub de Projetos Android)
 
 Repositório central para meus aplicativos Android em **Kotlin (Jetpack Compose)**, compilados 100% na nuvem via **GitHub Actions** (sem necessidade do Android Studio).
 
@@ -11,12 +11,15 @@ Informações coletadas diretamente via ADB:
 | Propriedade | Valor |
 | :--- | :--- |
 | **Modelo** | Redmi Note 8 Pro |
-| **Android SDK / API** | 29 (Android 10) |
-| **Resolução física** | 1080 x 2340 |
-| **Densidade física (DPI)** | 440 |
-| **Sistema** | MIUI (Xiaomi) |
-
-> **Nota:** Para completar `ro.product.device` (codinome), `ro.miui.ui.version.name`, `ro.build.version.security_patch`, `ro.product.cpu.abi` e memória RAM, consulte o arquivo `info_celular.txt` gerado localmente via ADB.
+| **Codinome (`ro.product.device`)** | `begonia` |
+| **Arquitetura CPU (`ro.product.cpu.abi`)** | `arm64-v8a` |
+| **Android / API Level** | Android 10 (API 29) |
+| **Sistema (MIUI)** | `V12` |
+| **Patch de segurança** | `2021-02-01` |
+| **Resolução física** | `1080x2340` |
+| **Densidade física (DPI)** | `440` |
+| **Memória RAM (total / usada / livre)** | `5498 MB` / `5291 MB` / `207 MB` *(buffers: 81 MB)* |
+| **Swap (total / usada / livre)** | `3023 MB` / `1198 MB` / `1824 MB` |
 
 ---
 
@@ -48,7 +51,7 @@ Aplicativo executor de comandos shell com suporte a **Shizuku** para personaliza
 
 ---
 
-## 🔌 Como iniciar o Shizuku via PC (Android 10 / MIUI)
+## 🔌 Como iniciar o Shizuku via PC (Android 10 / MIUI V12)
 Como o Android 10 não possui Depuração sem fio nativa, o Shizuku precisa ser iniciado via cabo USB **uma vez a cada reinicialização** do aparelho:
 
 1. No celular, ative **Opções do desenvolvedor** (7 toques em *Versão do MIUI*).
