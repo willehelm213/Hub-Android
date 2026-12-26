@@ -1,0 +1,47 @@
+name: APK Grau Favela
+
+on:
+  push:
+    branches: [ "main" ]
+    paths: [ "games/grau-favela/**", ".github/workflows/grau-favela.yml" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: 4.5-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Baixar Godot e templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -sSLfO $base/Godot_v${GODOT}_linux.x86_64.zip
+          curl -sSLfO $base/Godot_v${GODOT}_export_templates.tpz
+          unzip -q Godot_v${GODOT}_linux.x86_64.zip
+          unzip -q Godot_v${GODOT}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/${GODOT/-/.}
+      - name: Montar projeto e exportar APK
+        run: |
+          bash games/grau-favela/preparar.sh "$PWD/build"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          mkdir -p ~/.config/godot dist
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+            "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.5.tres
+          G=./Godot_v${GODOT}_linux.x86_64
+          $G --headless --path build --import
+          $G --headless --path build --export-debug Android "$PWD/dist/grau-favela.apk"
+          test -s dist/grau-favela.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grau-favela
+          path: dist/grau-favela.apk
