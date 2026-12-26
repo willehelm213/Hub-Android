@@ -125,13 +125,31 @@ def classificar(line):
         add_log("apps", "REDE/INTENT", line, "net")
 
 
+def achar_adb():
+    import os
+    import shutil
+    from pathlib import Path
+    if shutil.which("adb"):
+        return shutil.which("adb")
+    casa = Path.home()
+    pastas = [casa, casa / "Downloads", casa / "Desktop", casa / "Documents",
+              casa / "OneDrive" / "Desktop", Path(os.environ.get("LOCALAPPDATA", casa)) / "Android" / "Sdk",
+              Path("C:/")]
+    for pasta in pastas:
+        for padrao in ("platform-tools*/adb.exe", "platform-tools*/platform-tools/adb.exe"):
+            for achado in pasta.glob(padrao):
+                return str(achado)
+    raise FileNotFoundError
+
+
 def ler_logcat():
     while True:
         try:
             estado["adb"] = "Aguardando o celular..."
-            subprocess.run(["adb", "wait-for-device"], check=True)
-            subprocess.run(["adb", "logcat", "-c"])
-            proc = subprocess.Popen(["adb", "logcat", "-v", "brief"], stdout=subprocess.PIPE,
+            adb = achar_adb()
+            subprocess.run([adb, "wait-for-device"], check=True)
+            subprocess.run([adb, "logcat", "-c"])
+            proc = subprocess.Popen([adb, "logcat", "-v", "brief"], stdout=subprocess.PIPE,
                                     text=True, encoding="utf-8", errors="replace")
             estado["adb"] = "Celular conectado"
             for line in proc.stdout:
@@ -139,7 +157,7 @@ def ler_logcat():
                     classificar(line.strip())
             proc.wait()
         except FileNotFoundError:
-            estado["adb"] = "adb não encontrado: rode dentro de platform-tools ou ajuste o PATH"
+            estado["adb"] = "adb não encontrado: coloque a pasta platform-tools em Downloads"
         except subprocess.CalledProcessError:
             estado["adb"] = "Erro no adb: confira com 'adb devices'"
         time.sleep(3)
