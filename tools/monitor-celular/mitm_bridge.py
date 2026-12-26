@@ -20,8 +20,19 @@ def _post(dados):
         pass  # monitor fechado
 
 
-def enviar(tag, msg, kind):
-    fila.submit(_post, json.dumps({"tag": tag, "msg": msg, "kind": kind}).encode("utf-8"))
+def enviar(tag, msg, kind, det=""):
+    dados = {"tag": tag, "msg": msg, "kind": kind, "det": det}
+    fila.submit(_post, json.dumps(dados).encode("utf-8"))
+
+
+def bloco(m):
+    cabecalhos = "\n".join(f"{k}: {v}" for k, v in m.headers.items(multi=True))
+    texto = m.get_text(strict=False) or ""
+    if "\0" in texto:
+        texto = f"(conteúdo binário, {len(m.raw_content or b'')} bytes)"
+    elif len(texto) > 100_000:
+        texto = texto[:100_000] + "\n... (cortado em 100 mil caracteres)"
+    return f"{cabecalhos}\n\n{texto}"
 
 
 def http_connect(flow):
@@ -32,8 +43,7 @@ def response(flow):
     req, res = flow.request, flow.response
     tipo = res.headers.get("content-type", "?").split(";")[0]
     tamanho = len(res.raw_content or b"")
-    auth = [k for k in req.headers.keys()
-            if any(p in k.lower() for p in ("auth", "token", "cookie", "api-key"))]
-    extra = f" | Cabeçalhos de autenticação: {', '.join(auth)}" if auth else ""
+    det = (f"=== REQUISIÇÃO ===\n{req.method} {req.pretty_url}\n{bloco(req)}\n\n"
+           f"=== RESPOSTA {res.status_code} ===\n{bloco(res)}")
     url = SENSIVEL.sub(r"\1***", req.pretty_url)
-    enviar("HTTP", f"{req.method} [{res.status_code}] {url} | {tipo} ({tamanho} bytes){extra}", "link")
+    enviar("HTTP", f"{req.method} [{res.status_code}] {url} | {tipo} ({tamanho} bytes)", "link", det)

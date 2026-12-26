@@ -163,15 +163,10 @@ pm list packages              # Listar pacotes instalados
 
 ---
 
-## 🌐 Captura de rede (mitmproxy via USB)
-Instale uma vez: `winget install -e --id mitmproxy.mitmproxy`
+## 🌐 Monitor e captura de rede
+Dê **dois cliques em `Monitor.bat`**. Na página, use **Ligar captura de rede** e clique em uma requisição para ver cabeçalhos e corpo.
 
-Com o monitor aberto em um terminal, rode em outro:
-```powershell
-python tools\monitor-celular\iniciar_rede.py
-```
-Encerre com **Ctrl+C**, que remove o proxy do celular. Se o celular ficar sem internet, conecte o cabo e rode o mesmo comando com `--parar`.
-
-* Para ler HTTPS no navegador, abra `http://mitm.it` no celular durante a captura, instale o certificado e remova-o quando terminar.
-* Apps que não confiam em certificados do usuário (padrão no Android 7+) podem parar de conectar durante a captura. Deles aparece apenas o domínio.
-* Apps que ignoram o proxy do sistema não aparecem.
+* Instalação única: `winget install -e --id mitmproxy.mitmproxy`
+* Desligar o botão, fechar a aba ou fechar a janela remove o proxy. Se o PC ou o cabo falhar, um vigia no celular remove em cerca de 15 s.
+* Se o celular reiniciar durante a captura, abra o monitor com o cabo conectado, ou rode `settings put global http_proxy :0` via Shizuku.
+* HTTPS só é legível com o certificado de `http://mitm.it` instalado e em apps que o aceitam.
