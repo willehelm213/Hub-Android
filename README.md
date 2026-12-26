@@ -1,12 +1,10 @@
 # Hub-Android (Hub de Projetos Android)
 
-Repositório central para meus aplicativos Android em **Kotlin (Jetpack Compose)**, compilados 100% na nuvem via **GitHub Actions** (sem necessidade do Android Studio).
+Repositório central (monorepo) para meus aplicativos Android em **Kotlin (Jetpack Compose)** e ferramentas auxiliares no PC, com compilação 100% na nuvem via **GitHub Actions** (sem precisar do Android Studio).
 
 ---
 
 ## 📱 Dispositivo de Teste Principal
-
-Informações coletadas diretamente via ADB:
 
 | Propriedade | Valor |
 | :--- | :--- |
@@ -23,41 +21,108 @@ Informações coletadas diretamente via ADB:
 
 ---
 
-## 📦 Projetos no Repositório
+## 📁 Estrutura do Repositório
 
-Pasta do Meu Terminal: `apps/meu-terminal`
-
-Jogo **Grau Aberto** (moto 2D em mapa aberto, `com.example.grauaberto`): `apps/grau-aberto`
-
-### 1. Meu Terminal Android (`com.example.meuterminal`)
-Aplicativo executor de comandos shell com suporte a **Shizuku** para personalização do sistema sem root.
-* **Versão atual:** `1.0` (`versionCode=1`)
-* **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
-* **Permissões concedidas:**
-  * `moe.shizuku.manager.permission.API_V23` (`granted=true`)
+```text
+Hub-Android/
+├── .github/workflows/build.yml     # Compila os apps e gera o artifact "apks"
+├── .gitignore                      # Ignora chaves e arquivos de build
+├── build.gradle.kts                # Plugins e assinatura fixa
+├── gradle.properties
+├── settings.gradle.kts             # Detecta os apps em apps/
+├── README.md
+├── apps/
+│   ├── meu-terminal/               # Terminal com Shizuku
+│   └── grau-aberto/                # Jogo 2D de empinar moto
+└── tools/
+    └── monitor-celular/
+        └── monitor_web.py          # Painel web local via ADB
+```
 
 ---
 
-## 🛠️ Stack e Ambiente de Build (GitHub Actions)
-* **Linguagem:** Kotlin 1.9.24 (Compose Compiler 1.5.14)
+## 📦 Projetos
+
+### Meu Terminal Android (`apps/meu-terminal`)
+Executor de comandos shell com suporte a **Shizuku** para personalizar o sistema sem root.
+
+* **Pacote:** `com.example.meuterminal`
+* **Versão:** `1.0` (`versionCode=1`)
+* **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
+* **Permissão:** `moe.shizuku.manager.permission.API_V23`
+
+### Grau Aberto (`apps/grau-aberto`)
+Jogo 2D de empinar moto em mapa aberto, com pontuação, combo e tela deitada.
+
+* **Pacote:** `com.example.grauaberto`
+* **Versão:** `1.0` (`versionCode=1`)
+* **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
+
+---
+
+## 🛠️ Stack e Build na Nuvem
+
+* **Linguagem:** Kotlin `1.9.24` (Compose Compiler `1.5.14`)
 * **UI:** Jetpack Compose + Material 3
-* **Build:** Gradle 8.7 / AGP 8.5.0 / JDK 17
-* **Permissões elevadas (sem Root):** Shizuku (`dev.rikka.shizuku:api` & `provider` `13.1.5`)
+* **Build:** Gradle `8.7` / AGP `8.5.0` / JDK `17`
+* **Shizuku:** `dev.rikka.shizuku:api` e `provider` `13.1.5`
 * **Runner:** `ubuntu-latest`
 
-### Como gerar o `.apk` na nuvem
-1. Qualquer alteração enviada para a branch `main` dispara o workflow **Build APK** automaticamente na aba **Actions**.
-2. Quando o ícone ficar verde, abra a execução, role até **Artifacts** e baixe `apks`.
-3. Extraia o `.zip`, toque no APK do app (ex.: `meu-terminal-debug.apk`) e instale no celular.
+### Como gerar os APKs
+1. Um push na branch `main` dispara o workflow **Build APK** na aba **Actions**.
+2. Quando ficar verde, abra a execução e baixe o artifact **`apks`**.
+3. Extraia o `.zip` e instale o APK desejado (`meu-terminal-debug.apk` ou `grau-aberto-debug.apk`).
 
-> **Importante (`build.yml`):** não utilize `android-actions/setup-android@v3` no `ubuntu-latest`, pois o Android SDK já vem pré-instalado. Use apenas `actions/setup-java@v5` (JDK 17), `gradle wrapper --gradle-version 8.7` e `./gradlew assembleDebug`.
+> **Importante:** não use `android-actions/setup-android@v3` no `ubuntu-latest`, pois o Android SDK já vem instalado.
+
+### Como adicionar um app
+Crie `apps/nome-do-app/` com `build.gradle.kts`, `src/main/` e um `applicationId` exclusivo. O Gradle detecta a pasta sozinho. Um erro em um app falha o build de todos.
 
 ---
 
-## 🔌 Como iniciar o Shizuku via PC (Android 10 / MIUI V12)
-Como o Android 10 não possui Depuração sem fio nativa, o Shizuku precisa ser iniciado via cabo USB **uma vez a cada reinicialização** do aparelho:
+## 🔑 Assinatura Fixa (atualizar sem desinstalar)
 
-1. No celular, ative **Opções do desenvolvedor** (7 toques em *Versão do MIUI*).
+1. No PowerShell, **fora** da pasta do repositório (troque `SUA_SENHA`):
+   ```powershell
+   keytool -genkeypair -keystore debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass SUA_SENHA -keypass SUA_SENHA -dname "CN=Hub Android"
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.keystore")) | Set-Clipboard
+   ```
+2. No GitHub, em **Settings → Secrets and variables → Actions**, crie:
+   * `DEBUG_KEYSTORE_BASE64`: o conteúdo copiado
+   * `DEBUG_KEYSTORE_PASSWORD`: a senha escolhida
+3. Rode o workflow, desinstale o app antigo uma única vez e instale o novo APK.
+
+Guarde uma cópia do `debug.keystore` e nunca o envie ao repositório.
+
+---
+
+## 🖥️ Monitor do Celular
+
+Painel web local que lê o `adb logcat` e tem duas abas:
+
+* **Ações em Tempo Real:** trocas de tela e apps, além dos eventos de toque que o sistema registrar.
+* **Rede e Ações dos Apps:** links, requisições e intents que aparecerem no log. Não é uma captura completa de rede.
+
+O servidor escuta apenas em `127.0.0.1` e valida o cabeçalho `Host`, pois os logs podem conter dados pessoais.
+
+### Como usar
+Requer **Python 3**, **Depuração USB** ativa e o `adb` no PATH ou em uma pasta `platform-tools` em Downloads, Área de Trabalho, Documentos ou `C:\`.
+
+```powershell
+cd $HOME\Hub-Android
+git pull
+python tools\monitor-celular\monitor_web.py
+```
+
+Abra `http://localhost:8080`. Para encerrar, pressione `Ctrl+C`.
+
+---
+
+## 🔌 Shizuku via PC (Android 10 / MIUI V12)
+
+O Android 10 não tem depuração sem fio nativa, então o Shizuku precisa ser iniciado via USB **a cada reinicialização**:
+
+1. Ative as **Opções do desenvolvedor** (7 toques em *Versão do MIUI*).
 2. Ative **Depuração USB** e **Depuração USB (Configurações de segurança)**.
 3. Conecte no PC e mude o modo USB para **Transferência de arquivos (MTP)**.
 4. No CMD (dentro de `platform-tools`), rode:
@@ -65,31 +130,33 @@ Como o Android 10 não possui Depuração sem fio nativa, o Shizuku precisa ser 
    adb devices
    ```
 5. Aceite o aviso de depuração no celular.
-6. No app Shizuku, toque em **Ver comando**, copie e execute no CMD.
+6. No app **Shizuku**, toque em **Ver comando**, copie e execute no CMD.
 
 ---
 
-## 🗂️ Como adicionar um app
-Cada app fica em `apps/nome-do-app/`, com `build.gradle.kts`, `src/main/` e um `applicationId` exclusivo. O Gradle detecta a pasta sozinho. Um erro em um app falha o build de todos.
-
-## 🔑 Assinatura fixa (configurar uma vez)
-1. No PowerShell, fora da pasta do repositório (troque `SUA_SENHA`):
-   ```powershell
-   keytool -genkeypair -keystore debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass SUA_SENHA -keypass SUA_SENHA -dname "CN=Hub Android"
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.keystore")) | Set-Clipboard
-   ```
-2. Em **Settings > Secrets and variables > Actions**, crie `DEBUG_KEYSTORE_BASE64` (texto copiado) e `DEBUG_KEYSTORE_PASSWORD`.
-3. Rode o workflow, desinstale o app antigo uma única vez e instale o novo APK.
-
-Guarde uma cópia da chave e nunca a envie ao repositório.
-
----
-
-## 🖥️ Monitor do celular (PC)
-Painel web local que mostra eventos do `adb logcat`. Requer Python 3 e Depuração USB.
+## 💻 Comandos Úteis
 
 ```cmd
-python tools\monitor-celular\monitor_web.py
+adb shell getprop ro.product.model
+adb shell getprop ro.product.device
+adb shell getprop ro.build.version.release
+adb shell getprop ro.build.version.sdk
+adb shell getprop ro.miui.ui.version.name
+adb shell getprop ro.build.version.security_patch
+adb shell getprop ro.product.cpu.abi
+adb shell wm size
+adb shell wm density
+adb shell free -m
+adb shell dumpsys package com.example.meuterminal | findstr "versionName versionCode granted=true"
 ```
 
-Abra `http://localhost:8080`. Se o `adb` não estiver no PATH, entre na pasta `platform-tools` e rode o script pelo caminho completo.
+Via Shizuku ou `adb shell`:
+
+```sh
+wm density                    # Ver DPI atual (padrão: 440)
+wm density reset              # Restaurar DPI padrão
+settings put global window_animation_scale 0.5
+settings put global transition_animation_scale 0.5
+settings put global animator_duration_scale 0.5
+pm list packages              # Listar pacotes instalados
+```
