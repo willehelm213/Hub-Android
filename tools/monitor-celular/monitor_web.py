@@ -3,6 +3,7 @@ import atexit
 import http.server
 import itertools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -68,6 +69,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <button id="btn-apps" onclick="setTab('apps')">Rede e Ações dos Apps</button>
     </div>
     <div>
+      <button onclick="fetch('/api/tela', JSON_POST)">Espelhar tela</button>
       <button id="btn-rede" onclick="alternarRede()">Ligar captura de rede</button>
       <button onclick="clearLogs()">Limpar</button>
     </div>
@@ -209,6 +211,37 @@ def desligar_rede():
             proc.terminate()
 
 
+def achar_scrcpy():
+    if shutil.which("scrcpy"):
+        return shutil.which("scrcpy")
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+    for pasta, padrao in ((local / "Microsoft" / "WinGet" / "Packages", "Genymobile.scrcpy*/**/scrcpy.exe"),
+                          (Path.home() / "Downloads" / "scrcpy", "**/scrcpy.exe")):
+        for achado in pasta.glob(padrao):
+            return str(achado)
+    return None
+
+
+tela = {"proc": None}
+
+
+def abrir_tela():
+    if tela["proc"] and tela["proc"].poll() is None:
+        return
+    exe = achar_scrcpy()
+    if not exe:
+        rede["erro"] = "scrcpy não instalado: winget install -e --id Genymobile.scrcpy"
+        return
+    try:
+        # o mesmo adb do monitor: dois adb diferentes derrubam a captura
+        ambiente = dict(os.environ, ADB=achar_adb())
+        tela["proc"] = subprocess.Popen(
+            [exe, "--max-size=1024", "--max-fps=60", "--video-bit-rate=4M", "--no-audio"], env=ambiente)
+        rede["erro"] = ""
+    except OSError:
+        rede["erro"] = "Não foi possível abrir o scrcpy"
+
+
 def manter_vivo():
     while True:
         time.sleep(3)
@@ -316,6 +349,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/clear"):
             with lock:
                 logs["apps" if "tab=apps" in self.path else "acoes"].clear()
+            return self.responder(200)
+        if self.path == "/api/tela":
+            if self.headers.get("Content-Type") != "application/json":
+                return self.responder(403)
+            abrir_tela()
             return self.responder(200)
         if self.path in ("/api/rede/ligar", "/api/rede/desligar"):
             if self.headers.get("Content-Type") != "application/json":

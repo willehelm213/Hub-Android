@@ -170,3 +170,11 @@ Dê **dois cliques em `Monitor.bat`**. Na página, use **Ligar captura de rede**
 * Desligar o botão, fechar a aba ou fechar a janela remove o proxy. Se o PC ou o cabo falhar, um vigia no celular remove em cerca de 15 s.
 * Se o celular reiniciar durante a captura, abra o monitor com o cabo conectado, ou rode `settings put global http_proxy :0` via Shizuku.
 * HTTPS só é legível com o certificado de `http://mitm.it` instalado e em apps que o aceitam.
+
+---
+
+## 📺 Espelhar a tela (scrcpy)
+Instale uma vez: `winget install -e --id Genymobile.scrcpy`. Depois use o botão **Espelhar tela** no monitor.
+
+Atalhos: botão direito = Voltar, botão do meio = Início, `Alt+F` = tela cheia, `Alt+O` = apaga a tela do celular, `Alt+N` = notificações.
+
