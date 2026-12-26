@@ -21,26 +21,6 @@ Repositório central (monorepo) para meus aplicativos Android em **Kotlin (Jetpa
 
 ---
 
-## 📁 Estrutura do Repositório
-
-```text
-Hub-Android/
-├── .github/workflows/build.yml     # Compila os apps e gera o artifact "apks"
-├── .gitignore                      # Ignora chaves e arquivos de build
-├── build.gradle.kts                # Plugins e assinatura fixa
-├── gradle.properties
-├── settings.gradle.kts             # Detecta os apps em apps/
-├── README.md
-├── apps/
-│   ├── meu-terminal/               # Terminal com Shizuku
-│   └── grau-aberto/                # Jogo 2D de empinar moto
-└── tools/
-    └── monitor-celular/
-        └── monitor_web.py          # Painel web local via ADB
-```
-
----
-
 ## 📦 Projetos
 
 ### Meu Terminal Android (`apps/meu-terminal`)
@@ -131,35 +111,6 @@ O Android 10 não tem depuração sem fio nativa, então o Shizuku precisa ser i
    ```
 5. Aceite o aviso de depuração no celular.
 6. No app **Shizuku**, toque em **Ver comando**, copie e execute no CMD.
-
----
-
-## 💻 Comandos Úteis
-
-```cmd
-adb shell getprop ro.product.model
-adb shell getprop ro.product.device
-adb shell getprop ro.build.version.release
-adb shell getprop ro.build.version.sdk
-adb shell getprop ro.miui.ui.version.name
-adb shell getprop ro.build.version.security_patch
-adb shell getprop ro.product.cpu.abi
-adb shell wm size
-adb shell wm density
-adb shell free -m
-adb shell dumpsys package com.example.meuterminal | findstr "versionName versionCode granted=true"
-```
-
-Via Shizuku ou `adb shell`:
-
-```sh
-wm density                    # Ver DPI atual (padrão: 440)
-wm density reset              # Restaurar DPI padrão
-settings put global window_animation_scale 0.5
-settings put global transition_animation_scale 0.5
-settings put global animator_duration_scale 0.5
-pm list packages              # Listar pacotes instalados
-```
 
 ---
 
