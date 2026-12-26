@@ -12,6 +12,9 @@ import time
 import webbrowser
 from collections import deque
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import inspetor
 
 HOST = "127.0.0.1"  # só este computador acessa: os logs podem conter dados pessoais
 PORT = 8080
@@ -67,11 +70,13 @@ HTML_PAGE = """<!DOCTYPE html>
     <div>
       <button id="btn-acoes" class="active" onclick="setTab('acoes')">Ações em Tempo Real</button>
       <button id="btn-apps" onclick="setTab('apps')">Rede e Ações dos Apps</button>
+      <button id="btn-eng" onclick="setTab('eng')">Engenharia Reversa</button>
     </div>
     <div>
       <button onclick="fetch('/api/tela', JSON_POST)">Espelhar tela</button>
       <button id="btn-rede" onclick="alternarRede()">Ligar captura de rede</button>
       <button onclick="clearLogs()">Limpar</button>
+      <button id="btn-salvar" onclick="salvarRelatorio()" hidden>Salvar relatório</button>
     </div>
   </header>
   <div class="toolbar">
@@ -111,9 +116,59 @@ HTML_PAGE = """<!DOCTYPE html>
     return `<div class="row"><summary onclick="expandir(event, ${i.id})">▸ ${topo}</summary>${corpo}</div>`;
   }
 
+  let listaApps = null, relatorio = null, alvo = '', pedido = 0;
+
+  async function api(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+
+  async function carregarApps() {
+    try { listaApps = await api('/api/apps'); render(); }
+    catch (e) { document.getElementById('logs').textContent = e.message; }
+  }
+
+  async function analisar(i) {
+    const meu = ++pedido;
+    alvo = listaApps[i].pacote;
+    relatorio = ['Analisando ' + alvo + '... (apps grandes demoram)'];
+    document.getElementById('filter').value = '';
+    render();
+    let novo;
+    try { novo = await api('/api/analise?pkg=' + encodeURIComponent(alvo)); }
+    catch (e) { novo = [e.message]; }
+    if (meu === pedido) { relatorio = novo; render(); }
+  }
+
+  function renderEng(box, f) {
+    document.getElementById('btn-salvar').hidden = !relatorio;
+    if (relatorio) {
+      const achados = relatorio.filter(l => l.toLowerCase().includes(f));
+      const resto = achados.length > 3000 ? `\\n... mais ${achados.length - 3000} linhas: use o filtro ou salve` : '';
+      box.innerHTML = `<pre>${escapeHtml(achados.slice(0, 3000).join('\\n') + resto)}</pre>`;
+      return;
+    }
+    box.innerHTML = !listaApps ? 'Lendo os apps do celular...' : listaApps
+      .map((a, i) => [a, i])
+      .filter(([a]) => a.pacote.toLowerCase().includes(f))
+      .map(([a, i]) => `<div class="row"><button onclick="analisar(${i})">Analisar</button> ${escapeHtml(a.pacote)}${a.sistema ? ' (sistema)' : ''}</div>`)
+      .join('');
+  }
+
+  function salvarRelatorio() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([relatorio.join('\\n')], { type: 'text/plain' }));
+    a.download = alvo + '.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   function setTab(t) {
     tab = t;
-    for (const id of ['acoes', 'apps'])
+    document.getElementById('btn-salvar').hidden = true;
+    if (t === 'eng' && !listaApps) carregarApps();
+    for (const id of ['acoes', 'apps', 'eng'])
       document.getElementById('btn-' + id).classList.toggle('active', id === t);
     render();
   }
@@ -125,6 +180,7 @@ HTML_PAGE = """<!DOCTYPE html>
   function render() {
     const box = document.getElementById('logs');
     const f = document.getElementById('filter').value.toLowerCase();
+    if (tab === 'eng') return renderEng(box, f);
     box.innerHTML = data[tab]
       .filter(i => (i.tag + ' ' + i.msg).toLowerCase().includes(f))
       .map(linha)
@@ -139,13 +195,14 @@ HTML_PAGE = """<!DOCTYPE html>
       status.textContent = data.erro || data.adb;
       document.getElementById('btn-rede').textContent = data.rede ? 'Desligar captura de rede' : 'Ligar captura de rede';
       document.getElementById('btn-rede').classList.toggle('active', data.rede);
-      render();
+      if (tab !== 'eng') render();
     } catch (e) {
       status.textContent = 'Servidor parado';
     }
   }
 
   async function clearLogs() {
+    if (tab === 'eng') { pedido++; relatorio = null; listaApps = null; render(); return carregarApps(); }
     await fetch('/api/clear?tab=' + tab, { method: 'POST' });
     fetchLogs();
   }
@@ -337,11 +394,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             dados["rede"] = bool(rede["proc"])
             dados["erro"] = rede["erro"]
             self.responder(200, "application/json", json.dumps(dados).encode("utf-8"))
+        elif self.path == "/api/apps" or self.path.startswith("/api/analise?"):
+            self.engenharia()
         elif self.path.startswith("/api/det?id="):
             det = detalhes.get(int(self.path.split("=")[1] or 0), "Detalhe não disponível")
             self.responder(200, "text/plain", det.encode("utf-8", "replace"))
         else:
             self.responder(404)
+
+    def engenharia(self):
+        try:
+            url = urlsplit(self.path)
+            if url.path == "/api/apps":
+                dados = inspetor.listar(achar_adb())
+            else:
+                dados = inspetor.analisar(achar_adb(), parse_qs(url.query).get("pkg", [""])[0])
+        except Exception as e:  # mostra a falha no painel em vez de derrubar o pedido
+            return self.responder(500, corpo=f"Falha: {e}".encode("utf-8", "replace"))
+        self.responder(200, "application/json", json.dumps(dados).encode("utf-8"))
 
     def do_POST(self):
         if not self.host_local():
