@@ -31,13 +31,6 @@ Executor de comandos shell com suporte a **Shizuku** para personalizar o sistema
 * **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
 * **Permissão:** `moe.shizuku.manager.permission.API_V23`
 
-### Grau Aberto (`apps/grau-aberto`)
-Jogo 2D de empinar moto em mapa aberto, com pontuação, combo e tela deitada.
-
-* **Pacote:** `com.example.grauaberto`
-* **Versão:** `1.0` (`versionCode=1`)
-* **SDK:** `minSdk 24` | `targetSdk 34` | `compileSdk 34`
-
 ---
 
 ## 🛠️ Stack e Build na Nuvem
